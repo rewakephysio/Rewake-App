@@ -5,6 +5,12 @@ import {
 /** Set to true to show the case study page again (navbar, footer and its URLs). */
 export const showCaseStudy = false;
 
+/** Google accounts that get admin access. Keep in sync with isAdminEmail() in firestore.rules. */
+export const adminEmails = ['bineesh.m@gmail.com', 'rewakephysiotherapy@gmail.com'];
+
+export const isAdminEmail = (email?: string | null) =>
+  !!email && adminEmails.includes(email.toLowerCase());
+
 export const clinic = {
   name: 'Rewake Physio & Rehab',
   phoneDisplay: '+91 90746 34870',

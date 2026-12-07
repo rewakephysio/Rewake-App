@@ -6,10 +6,17 @@ service cloud.firestore {
       return request.auth != null;
     }
     
+    // Google accounts that are always admins. Keep in sync with adminEmails in src/data/content.ts.
+    function isAdminEmail() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email in ["bineesh.m@gmail.com", "rewakephysiotherapy@gmail.com"];
+    }
+
     function isAdmin() {
       return isAuthenticated() && 
         (
-          request.auth.token.email == "bineesh.m@gmail.com" ||
+          isAdminEmail() ||
           (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
         );
@@ -43,12 +50,12 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
       allow create: if isAuthenticated() && request.auth.uid == userId && 
-        (request.resource.data.role == 'user' || (request.resource.data.role == 'admin' && request.auth.token.email == "bineesh.m@gmail.com"));
+        (request.resource.data.role == 'user' || (request.resource.data.role == 'admin' && isAdminEmail()));
       allow update: if isAuthenticated() && (
         isAdmin() || 
         (request.auth.uid == userId && (
           request.resource.data.role == resource.data.role || 
-          (request.resource.data.role == 'admin' && request.auth.token.email == "bineesh.m@gmail.com")
+          (request.resource.data.role == 'admin' && isAdminEmail())
         ))
       );
       allow delete: if isAdmin();

@@ -6,6 +6,7 @@ import { Navigate } from 'react-router-dom';
 import { LogIn, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { asset } from '../lib/utils';
+import { isAdminEmail } from '../data/content';
 
 interface AdminLoginProps {
   user: User | null;
@@ -49,7 +50,7 @@ export default function AdminLogin({ user }: AdminLoginProps) {
             email: user.email,
             displayName: user.displayName,
             photoURL: user.photoURL,
-            role: user.email === 'bineesh.m@gmail.com' ? 'admin' : 'user',
+            role: isAdminEmail(user.email) ? 'admin' : 'user',
             createdAt: serverTimestamp(),
             lastLogin: serverTimestamp()
           });
@@ -57,8 +58,8 @@ export default function AdminLogin({ user }: AdminLoginProps) {
           console.log("Updating existing user doc...");
           await setDoc(userDocRef, {
             lastLogin: serverTimestamp(),
-            // Ensure role is admin if it's the primary admin email
-            ...(user.email === 'bineesh.m@gmail.com' ? { role: 'admin' } : {})
+            // Ensure role is admin if it is an admin email
+            ...(isAdminEmail(user.email) ? { role: 'admin' } : {})
           }, { merge: true });
         }
         console.log("User doc updated successfully");
@@ -68,11 +69,11 @@ export default function AdminLogin({ user }: AdminLoginProps) {
       }
 
       // Check if user is the designated admin
-      if (user.email !== 'bineesh.m@gmail.com') {
-        setErrorMsg("Login successful, but this account is not the designated primary admin. You may have limited access to the dashboard.");
-        toast.warning("Limited access: Not the primary admin.");
+      if (!isAdminEmail(user.email)) {
+        setErrorMsg("Login successful, but this account is not an admin account. You may have limited access to the dashboard.");
+        toast.warning("Limited access: not an admin account.");
       } else {
-        console.log("Primary admin logged in successfully.");
+        console.log("Admin logged in successfully.");
         toast.success("Welcome back, Admin!");
       }
     } catch (error: any) {
