@@ -502,6 +502,31 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
           <span className="font-bold text-lg">Admin Panel</span>
         </div>
 
+        {/* Signed-in admin */}
+        <div className="flex items-center gap-3 bg-ink-800 rounded-xl p-3" title={user?.email ?? undefined}>
+          {user?.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt=""
+              referrerPolicy="no-referrer"
+              className="h-10 w-10 rounded-full shrink-0 object-cover"
+            />
+          ) : (
+            <span className="h-10 w-10 rounded-full shrink-0 bg-primary-700 text-white flex items-center justify-center text-sm font-bold" aria-hidden="true">
+              {initials(user?.displayName || user?.email || 'A')}
+            </span>
+          )}
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-ink-400">Signed in as</p>
+            {user?.displayName && (
+              <p className="text-sm font-bold text-white truncate">{user.displayName}</p>
+            )}
+            <p className={cn('truncate', user?.displayName ? 'text-xs text-ink-300' : 'text-sm font-bold text-white')}>
+              {user?.email}
+            </p>
+          </div>
+        </div>
+
         <nav className="space-y-2">
           <button
             onClick={() => setActiveTab('bookings')}
