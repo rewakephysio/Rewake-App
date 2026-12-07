@@ -56,7 +56,7 @@ export default function Home() {
               />
               <StatChip
                 icon={Users}
-                value="10+ certified physios"
+                value="Professional and Certified Physios"
                 className="absolute -top-4 -right-4 hidden lg:flex"
               />
             </motion.div>
