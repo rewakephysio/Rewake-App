@@ -1,13 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, updateDoc, doc, deleteDoc, where, getDoc, addDoc } from 'firebase/firestore';
+import React, { useState, useEffect, useRef } from 'react';
+import { collection, query, orderBy, onSnapshot, updateDoc, doc, deleteDoc, where, getDoc, getDocs, addDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Booking, Physio, Slot } from '../types';
-import { format } from 'date-fns';
+import { format, parseISO } from 'date-fns';
 import { 
   Search, Filter, Download, MessageCircle, CheckCircle, XCircle, 
   Calendar, User, Phone, ClipboardList, Clock, MoreVertical, 
-  Loader2, Trash2, Edit2, LogOut, LayoutDashboard, Users, Settings, AlertCircle
+  Loader2, Trash2, Edit2, LogOut, LayoutDashboard, Users, Settings, AlertCircle, Bell, Hourglass
 } from 'lucide-react';
+import { notifyPatient } from '../lib/notifications';
 import { cn, initials } from '../lib/utils';
 import { Badge, Pill, bookingStatusTone, SegmentedControl, ChoiceChip } from '../components/ui';
 import { toast } from 'sonner';
@@ -77,6 +78,11 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterDate, setFilterDate] = useState(format(new Date(), 'yyyy-MM-dd'));
+  const [statusFilter, setStatusFilter] = useState<'all' | Booking['status']>('all');
+  const [alertPermission, setAlertPermission] = useState<NotificationPermission | 'unsupported'>(
+    typeof Notification === 'undefined' ? 'unsupported' : Notification.permission
+  );
+  const initialBookingsLoaded = useRef(false);
   const [isAddPhysioModalOpen, setIsAddPhysioModalOpen] = useState(false);
   const [newPhysio, setNewPhysio] = useState({
     name: '',
@@ -87,6 +93,15 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     scheduleType: 'daily' as 'daily' | 'weekly'
   });
   const [editingPhysioId, setEditingPhysioId] = useState<string | null>(null);
+  /** A physio edit/delete that would leave existing bookings without their physio, waiting for confirmation. */
+  const [physioConflict, setPhysioConflict] = useState<{
+    action: 'edit' | 'delete';
+    physioName: string;
+    removedDays: string[];
+    affected: Booking[];
+    proceed: () => Promise<void>;
+  } | null>(null);
+  const [isResolvingConflict, setIsResolvingConflict] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isEditBookingModalOpen, setIsEditBookingModalOpen] = useState(false);
   const [editingBooking, setEditingBooking] = useState<Booking | null>(null);
@@ -125,22 +140,23 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     setIsAddPhysioModalOpen(true);
   };
 
-  const handleAddPhysio = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSaving(true);
-    try {
-      const physioData = {
-        name: newPhysio.name,
-        specialization: newPhysio.specialization,
-        phone: newPhysio.phone,
-        working_days: newPhysio.scheduleType === 'daily'
-          ? [...DAILY_DAYS]
-          : newPhysio.working_days,
-        working_hours: newPhysio.working_hours,
-      };
+  /** Upcoming pending/confirmed bookings with this physio, optionally only on the given weekdays. */
+  const upcomingBookingsFor = (physioId: string, onlyDays?: string[]) => {
+    const today = format(new Date(), 'yyyy-MM-dd');
+    return bookings
+      .filter(b =>
+        b.physio_id === physioId &&
+        (b.status === 'pending' || b.status === 'confirmed') &&
+        b.date >= today &&
+        (!onlyDays || onlyDays.includes(format(parseISO(b.date), 'EEEE')))
+      )
+      .sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+  };
 
-      if (editingPhysioId) {
-        await updateDoc(doc(db, 'physios', editingPhysioId), physioData);
+  const savePhysio = async (physioData: Omit<Physio, 'id' | 'is_active'>, physioId: string | null) => {
+    try {
+      if (physioId) {
+        await updateDoc(doc(db, 'physios', physioId), physioData);
         toast.success('Physio updated successfully!');
       } else {
         await addDoc(collection(db, 'physios'), { ...physioData, is_active: true });
@@ -152,15 +168,44 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
       console.error("Error saving physio:", err);
       alert("Failed to save physiotherapist. Please try again.");
       try {
-        handleFirestoreError(
-          err,
-          OperationType.WRITE,
-          editingPhysioId ? `physios/${editingPhysioId}` : 'physios'
-        );
+        handleFirestoreError(err, OperationType.WRITE, physioId ? `physios/${physioId}` : 'physios');
       } catch (e) {}
-    } finally {
-      setIsSaving(false);
     }
+  };
+
+  const handleAddPhysio = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const physioData = {
+      name: newPhysio.name,
+      specialization: newPhysio.specialization,
+      phone: newPhysio.phone,
+      working_days: newPhysio.scheduleType === 'daily'
+        ? [...DAILY_DAYS]
+        : newPhysio.working_days,
+      working_hours: newPhysio.working_hours,
+    };
+    const physioId = editingPhysioId;
+
+    if (physioId) {
+      // Only days taken away in this edit matter — not days the physio already didn't work.
+      const before = physios.find(p => p.id === physioId)?.working_days ?? [];
+      const removedDays = before.filter(d => !physioData.working_days.includes(d));
+      const affected = removedDays.length > 0 ? upcomingBookingsFor(physioId, removedDays) : [];
+      if (affected.length > 0) {
+        setPhysioConflict({
+          action: 'edit',
+          physioName: physioData.name,
+          removedDays: [...new Set(affected.map(b => format(parseISO(b.date), 'EEEE')))],
+          affected,
+          proceed: () => savePhysio(physioData, physioId),
+        });
+        return;
+      }
+    }
+
+    setIsSaving(true);
+    await savePhysio(physioData, physioId);
+    setIsSaving(false);
   };
 
   const toggleDay = (day: string) => {
@@ -181,6 +226,16 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
       const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Booking));
       setBookings(data);
       setLoading(false);
+
+      // Alert on bookings that arrive while the dashboard is open (skip the first load).
+      if (initialBookingsLoaded.current) {
+        snapshot.docChanges()
+          .filter(change => change.type === 'added' && !change.doc.metadata.hasPendingWrites)
+          .map(change => ({ id: change.doc.id, ...change.doc.data() } as Booking))
+          .filter(b => b.status === 'pending')
+          .forEach(announceNewBooking);
+      }
+      initialBookingsLoaded.current = true;
     }, (err) => {
       console.error("Firestore error (bookings):", err);
       if (err.message.includes('insufficient permissions')) {
@@ -227,8 +282,104 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                          b.patient_phone.includes(searchTerm) ||
                          b.ailment.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesDate = !filterDate || (b as any).date === filterDate;
-    return matchesSearch && matchesDate;
+    const matchesStatus = statusFilter === 'all' || b.status === statusFilter;
+    return matchesSearch && matchesDate && matchesStatus;
   });
+
+  const pendingCount = bookings.filter(b => b.status === 'pending').length;
+
+  const physioNameFor = (booking: Booking) =>
+    booking.physio_id === 'any'
+      ? 'Any Available Physio'
+      : physios.find(p => p.id === booking.physio_id)?.name || 'Any Available Physio';
+
+  function announceNewBooking(booking: Booking) {
+    const text = `${booking.patient_name} · ${booking.date} at ${booking.start_time}`;
+    toast.info('New booking request', { description: text, duration: 10000 });
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      new Notification('New booking request – Rewake', { body: text, tag: booking.id });
+    }
+  }
+
+  const enableDesktopAlerts = async () => {
+    if (typeof Notification === 'undefined') return;
+    const result = await Notification.requestPermission();
+    setAlertPermission(result);
+    if (result === 'granted') toast.success('Desktop alerts turned on for new bookings.');
+    else toast.error('Desktop alerts are blocked. You can allow them in your browser settings.');
+  };
+
+  const showPendingRequests = () => {
+    setActiveTab('bookings');
+    setStatusFilter('pending');
+    setFilterDate('');
+  };
+
+  /** Gives the booking's place back to its slot so another patient can take it. */
+  const releaseSlot = async (booking: Booking) => {
+    try {
+      const snap = await getDocs(query(collection(db, 'slots'), where('date', '==', booking.date)));
+      const slotDoc = snap.docs.find(d => d.data().start_time === booking.start_time);
+      if (!slotDoc) return;
+      const slot = slotDoc.data() as Slot;
+      await updateDoc(slotDoc.ref, {
+        available_capacity: Math.min(slot.slot_capacity, slot.available_capacity + 1),
+      });
+    } catch (error) {
+      console.error('Could not release slot:', error);
+    }
+  };
+
+  const approveBooking = async (booking: Booking) => {
+    // Open WhatsApp first, while the click still counts as a user action (pop-up blockers).
+    const opened = notifyPatient('confirmed', booking, physioNameFor(booking));
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), {
+        status: 'confirmed',
+        ...(opened && { confirmation_sent_at: new Date().toISOString() }),
+      });
+      if (opened) toast.success(`Approved. Tap Send in WhatsApp to notify ${booking.patient_name}.`);
+      else toast.warning('Approved, but your browser blocked WhatsApp. Allow pop-ups, then use the WhatsApp button.');
+    } catch (error) {
+      console.error('Approve error:', error);
+      handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
+    }
+  };
+
+  const cancelBooking = async (booking: Booking) => {
+    const verb = booking.status === 'pending' ? 'Reject' : 'Cancel';
+    if (!window.confirm(`${verb} ${booking.patient_name}'s booking on ${booking.date} at ${booking.start_time}? WhatsApp will open with an apology asking them to choose another slot.`)) {
+      return;
+    }
+    const opened = notifyPatient('cancelled', booking, physioNameFor(booking));
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), {
+        status: 'cancelled',
+        ...(opened && { cancellation_sent_at: new Date().toISOString() }),
+      });
+      await releaseSlot(booking);
+      if (opened) toast.success(`${verb}ed. Tap Send in WhatsApp to notify ${booking.patient_name}.`);
+      else toast.warning(`${verb}ed, but your browser blocked WhatsApp. Allow pop-ups, then use the WhatsApp button.`);
+    } catch (error) {
+      console.error('Cancel error:', error);
+      handleFirestoreError(error, OperationType.UPDATE, `bookings/${booking.id}`);
+    }
+  };
+
+  /** Re-opens the message that matches the booking's current status. */
+  const resendWhatsApp = async (booking: Booking) => {
+    const kind = booking.status === 'cancelled' ? 'cancelled' : 'confirmed';
+    if (!notifyPatient(kind, booking, physioNameFor(booking))) {
+      toast.error('Your browser blocked WhatsApp. Please allow pop-ups for this site.');
+      return;
+    }
+    const field = kind === 'cancelled' ? 'cancellation_sent_at' : 'confirmation_sent_at';
+    try {
+      await updateDoc(doc(db, 'bookings', booking.id), { [field]: new Date().toISOString() });
+    } catch (error) {
+      console.error('Could not record WhatsApp send:', error);
+    }
+  };
 
   const updateBookingStatus = async (id: string, status: string) => {
     try {
@@ -259,10 +410,12 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     }
   };
 
-  const deleteBooking = async (id: string) => {
+  const deleteBooking = async (booking: Booking) => {
+    const id = booking.id;
     if (window.confirm("Are you sure you want to delete this booking?")) {
       try {
         await deleteDoc(doc(db, 'bookings', id));
+        if (booking.status === 'pending' || booking.status === 'confirmed') await releaseSlot(booking);
         toast.success('Booking deleted successfully!');
       } catch (error) {
         console.error("Delete error:", error);
@@ -271,15 +424,33 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     }
   };
 
+  const removePhysio = async (id: string) => {
+    try {
+      await deleteDoc(doc(db, 'physios', id));
+      toast.success('Physio removed successfully!');
+    } catch (error) {
+      console.error("Delete error:", error);
+      handleFirestoreError(error, OperationType.DELETE, `physios/${id}`);
+    }
+  };
+
   const deletePhysio = async (id: string, name: string) => {
-    if (window.confirm(`Are you sure you want to remove ${name}?`)) {
-      try {
-        await deleteDoc(doc(db, 'physios', id));
-        toast.success('Physio removed successfully!');
-      } catch (error) {
-        console.error("Delete error:", error);
-        handleFirestoreError(error, OperationType.DELETE, `physios/${id}`);
-      }
+    const affected = upcomingBookingsFor(id);
+    if (affected.length > 0) {
+      setPhysioConflict({ action: 'delete', physioName: name, removedDays: [], affected, proceed: () => removePhysio(id) });
+      return;
+    }
+    if (window.confirm(`Are you sure you want to remove ${name}?`)) await removePhysio(id);
+  };
+
+  const confirmPhysioConflict = async () => {
+    if (!physioConflict) return;
+    setIsResolvingConflict(true);
+    try {
+      await physioConflict.proceed();
+    } finally {
+      setIsResolvingConflict(false);
+      setPhysioConflict(null);
     }
   };
 
@@ -301,17 +472,6 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     XLSX.writeFile(wb, `RewakePhysio_Bookings_${filterDate || 'All'}.xlsx`);
   };
 
-  const sendWhatsApp = (booking: Booking) => {
-    const physioName = booking.physio_id === 'any' ? 'Any Available Physio' : physios.find(p => p.id === booking.physio_id)?.name || 'Unknown';
-    const message = `Hello ${booking.patient_name},\n\nYour physiotherapy appointment is confirmed.\n\nDate: ${(booking as any).date}\nTime: ${(booking as any).start_time}\nPhysio: ${physioName}\n\nPlease reply if any change is needed.`;
-    const phone = booking.patient_phone.replace(/\D/g, '');
-    // Ensure phone has country code if missing (assuming India +91 if not specified)
-    const formattedPhone = phone.length === 10 ? `91${phone}` : phone;
-    const url = `https://wa.me/${formattedPhone}?text=${encodeURIComponent(message)}`;
-    window.open(url, '_blank');
-    toast.info(`Opening WhatsApp for ${booking.patient_name}...`);
-  };
-
   const sendAllConfirmations = async () => {
     const today = format(new Date(), 'yyyy-MM-dd');
     const todayBookings = bookings.filter(b => (b as any).date === today && b.status === 'confirmed');
@@ -323,7 +483,7 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
 
     if (window.confirm(`This will open ${todayBookings.length} WhatsApp tabs. Your browser might block popups. Continue?`)) {
       for (let i = 0; i < todayBookings.length; i++) {
-        sendWhatsApp(todayBookings[i]);
+        notifyPatient('confirmed', todayBookings[i], physioNameFor(todayBookings[i]));
         // Small delay to prevent browser from blocking multiple popups
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
@@ -352,6 +512,14 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
           >
             <ClipboardList className="h-5 w-5" />
             <span>Bookings</span>
+            {pendingCount > 0 && (
+              <span
+                className="ml-auto min-w-6 h-6 px-2 rounded-full bg-warning-400 text-ink-900 text-xs font-bold flex items-center justify-center"
+                aria-label={`${pendingCount} waiting for approval`}
+              >
+                {pendingCount}
+              </span>
+            )}
           </button>
           <button
             onClick={() => setActiveTab('physios')}
@@ -413,6 +581,15 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                 <p className="text-ink-500">View and manage all patient appointments.</p>
               </div>
               <div className="flex flex-wrap gap-3">
+                {alertPermission === 'default' && (
+                  <button
+                    onClick={enableDesktopAlerts}
+                    className="bg-white border border-ink-200 text-ink-700 px-4 py-2 rounded-xl text-sm font-bold hover:bg-ink-50 transition-all flex items-center"
+                  >
+                    <Bell className="mr-2 h-4 w-4" />
+                    Turn On Desktop Alerts
+                  </button>
+                )}
                 <button
                   onClick={sendAllConfirmations}
                   className="bg-primary-50 text-primary-700 border border-primary-100 px-4 py-2 rounded-xl text-sm font-bold hover:bg-primary-100 transition-all flex items-center"
@@ -430,8 +607,26 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
               </div>
             </div>
 
+            {pendingCount > 0 && statusFilter !== 'pending' && (
+              <div className="bg-warning-50 border border-warning-700/15 p-5 rounded-2xl flex flex-col sm:flex-row sm:items-center gap-4">
+                <Hourglass className="h-6 w-6 text-warning-700 shrink-0" />
+                <p className="text-sm text-ink-700 flex-grow">
+                  <span className="font-bold text-ink-900">
+                    {pendingCount} booking {pendingCount === 1 ? 'request is' : 'requests are'} waiting for approval.
+                  </span>{' '}
+                  Approving or rejecting opens WhatsApp with the message to the patient ready to send.
+                </p>
+                <button
+                  onClick={showPendingRequests}
+                  className="bg-ink-900 text-white px-4 py-2 rounded-xl text-sm font-bold hover:bg-ink-800 transition-all whitespace-nowrap"
+                >
+                  Review Requests
+                </button>
+              </div>
+            )}
+
             {/* Filters */}
-            <div className="bg-white p-6 rounded-2xl shadow-sm border border-ink-100 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="bg-white p-6 rounded-2xl shadow-sm border border-ink-100 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
               <div className="relative">
                 <Search className="absolute left-4 top-3 h-5 w-5 text-ink-400" />
                 <input
@@ -451,6 +646,18 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                   onChange={(e) => setFilterDate(e.target.value)}
                 />
               </div>
+              <select
+                aria-label="Filter by status"
+                className="w-full px-4 py-2.5 rounded-xl border border-ink-200 focus:ring-2 focus:ring-primary-500 outline-none transition-all bg-white"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+              >
+                <option value="all">All statuses</option>
+                <option value="pending">Pending approval{pendingCount ? ` (${pendingCount})` : ''}</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
               <div className="flex items-center space-x-3">
                 <Filter className="h-5 w-5 text-ink-400" />
                 <span className="text-sm text-ink-500">Showing {filteredBookings.length} results</span>
@@ -516,7 +723,26 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                             <span className="text-sm text-ink-600">{booking.ailment}</span>
                           </td>
                           <td className="px-6 py-4">
-                            <Pill tone={bookingStatusTone[booking.status] ?? 'neutral'}>{booking.status}</Pill>
+                            <Pill tone={bookingStatusTone[booking.status] ?? 'neutral'} dot={booking.status === 'pending'} pulse={booking.status === 'pending'}>
+                              {booking.status === 'pending' ? 'Pending approval' : booking.status}
+                            </Pill>
+                            {booking.status === 'pending' && booking.clinic_alert_error && (
+                              <p className="mt-1.5 text-xs text-danger-700 flex items-center gap-1" title={booking.clinic_alert_error}>
+                                <AlertCircle className="h-3 w-3" />
+                                WhatsApp alert to clinic failed
+                              </p>
+                            )}
+                            {(() => {
+                              const sentAt = booking.status === 'cancelled' ? booking.cancellation_sent_at
+                                : booking.status === 'confirmed' || booking.status === 'completed' ? booking.confirmation_sent_at
+                                : undefined;
+                              return sentAt ? (
+                                <p className="mt-1.5 text-xs text-ink-500 flex items-center gap-1" title="When WhatsApp was opened with this message">
+                                  <MessageCircle className="h-3 w-3" />
+                                  WhatsApp sent {format(new Date(sentAt), 'd MMM, HH:mm')}
+                                </p>
+                              ) : null;
+                            })()}
                           </td>
                           <td className="px-6 py-4 text-right">
                             <div className="flex items-center justify-end space-x-2 transition-opacity">
@@ -530,31 +756,55 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                               >
                                 <Edit2 className="h-5 w-5" />
                               </button>
-                              <button
-                                onClick={() => sendWhatsApp(booking)}
-                                className="p-2 text-primary-700 hover:bg-primary-50 rounded-xl transition-colors"
-                                title="Send WhatsApp"
-                              >
-                                <MessageCircle className="h-5 w-5" />
-                              </button>
-                              {booking.status === 'confirmed' && (
+                              {booking.status === 'pending' && (
+                                <>
+                                  <button
+                                    onClick={() => approveBooking(booking)}
+                                    className="px-3 py-2 bg-primary-700 text-white text-xs font-bold rounded-xl hover:bg-primary-800 transition-colors flex items-center"
+                                    title="Approve and send confirmation on WhatsApp"
+                                  >
+                                    <CheckCircle className="h-4 w-4 mr-1.5" />
+                                    Approve
+                                  </button>
+                                  <button
+                                    onClick={() => cancelBooking(booking)}
+                                    className="px-3 py-2 text-danger-700 border border-danger-600/20 text-xs font-bold rounded-xl hover:bg-danger-50 transition-colors flex items-center"
+                                    title="Reject and send apology on WhatsApp"
+                                  >
+                                    <XCircle className="h-4 w-4 mr-1.5" />
+                                    Reject
+                                  </button>
+                                </>
+                              )}
+                              {(booking.status === 'confirmed' || booking.status === 'cancelled') && (
                                 <button
-                                  onClick={() => updateBookingStatus(booking.id, 'completed')}
+                                  onClick={() => resendWhatsApp(booking)}
                                   className="p-2 text-primary-700 hover:bg-primary-50 rounded-xl transition-colors"
-                                  title="Mark Completed"
+                                  title={booking.status === 'cancelled' ? 'Resend apology on WhatsApp' : 'Resend confirmation on WhatsApp'}
                                 >
-                                  <CheckCircle className="h-5 w-5" />
+                                  <MessageCircle className="h-5 w-5" />
                                 </button>
                               )}
+                              {booking.status === 'confirmed' && (
+                                <>
+                                  <button
+                                    onClick={() => updateBookingStatus(booking.id, 'completed')}
+                                    className="p-2 text-primary-700 hover:bg-primary-50 rounded-xl transition-colors"
+                                    title="Mark Completed"
+                                  >
+                                    <CheckCircle className="h-5 w-5" />
+                                  </button>
+                                  <button
+                                    onClick={() => cancelBooking(booking)}
+                                    className="p-2 text-danger-700 hover:bg-danger-50 rounded-xl transition-colors"
+                                    title="Cancel and send apology on WhatsApp"
+                                  >
+                                    <XCircle className="h-5 w-5" />
+                                  </button>
+                                </>
+                              )}
                               <button
-                                onClick={() => updateBookingStatus(booking.id, 'cancelled')}
-                                className="p-2 text-danger-700 hover:bg-danger-50 rounded-xl transition-colors"
-                                title="Cancel"
-                              >
-                                <XCircle className="h-5 w-5" />
-                              </button>
-                              <button
-                                onClick={() => deleteBooking(booking.id)}
+                                onClick={() => deleteBooking(booking)}
                                 className="p-2 text-ink-400 hover:bg-ink-100 rounded-xl transition-colors"
                                 title="Delete"
                               >
@@ -788,6 +1038,87 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                     </button>
                   </div>
                 </form>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
+
+        {/* Confirm physio change that affects existing bookings */}
+        <AnimatePresence>
+          {physioConflict && (
+            <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onClick={() => !isResolvingConflict && setPhysioConflict(null)}
+                className="absolute inset-0 bg-ink-900/50 backdrop-blur-sm"
+              />
+              <motion.div
+                role="alertdialog"
+                aria-modal="true"
+                aria-labelledby="physio-conflict-title"
+                initial={{ opacity: 0, scale: 0.95, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.95, y: 20 }}
+                className="relative bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden"
+              >
+                <div className="p-8 pb-6 flex items-start gap-4">
+                  <div className="bg-warning-50 p-3 rounded-xl shrink-0">
+                    <AlertCircle className="h-6 w-6 text-warning-700" />
+                  </div>
+                  <div>
+                    <h3 id="physio-conflict-title" className="text-xl font-bold text-ink-900 mb-2">
+                      {physioConflict.affected.length} upcoming {physioConflict.affected.length === 1 ? 'booking is' : 'bookings are'} affected
+                    </h3>
+                    <p className="text-sm text-ink-600">
+                      {physioConflict.action === 'delete'
+                        ? <>Patients have booked <span className="font-bold text-ink-900">{physioConflict.physioName}</span>. If you remove this physio, these bookings will have no physio assigned.</>
+                        : <>You removed <span className="font-bold text-ink-900">{physioConflict.removedDays.join(', ') || 'some days'}</span> from {physioConflict.physioName}'s working days, but patients have already booked them on those days.</>}
+                    </p>
+                  </div>
+                </div>
+
+                <ul className="mx-8 mb-6 max-h-56 overflow-y-auto custom-scrollbar border border-ink-100 rounded-xl divide-y divide-ink-100">
+                  {physioConflict.affected.map(b => (
+                    <li key={b.id} className="px-4 py-3 flex items-center justify-between gap-4 text-sm">
+                      <div>
+                        <p className="font-bold text-ink-900">{b.patient_name}</p>
+                        <p className="text-xs text-ink-500">{b.patient_phone}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium text-ink-900">{format(parseISO(b.date), 'EEE, d MMM')}</p>
+                        <p className="text-xs text-ink-500">{b.start_time} – {b.end_time} · {b.status === 'pending' ? 'Pending' : 'Confirmed'}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+
+                <p className="mx-8 mb-6 text-xs text-ink-500">
+                  The bookings won't be cancelled automatically. Afterwards, reassign or cancel them from the Bookings tab. Cancelling sends the patient an apology on WhatsApp.
+                </p>
+
+                <div className="px-8 pb-8 flex flex-col-reverse sm:flex-row gap-3">
+                  <button
+                    type="button"
+                    autoFocus
+                    disabled={isResolvingConflict}
+                    onClick={() => setPhysioConflict(null)}
+                    className="flex-1 py-3 px-6 rounded-xl font-bold text-ink-700 border border-ink-200 hover:bg-ink-50 transition-all disabled:opacity-50"
+                  >
+                    Go Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isResolvingConflict}
+                    onClick={confirmPhysioConflict}
+                    className="flex-1 py-3 px-6 rounded-xl font-bold bg-danger-600 text-white hover:bg-danger-700 transition-all disabled:opacity-50 flex items-center justify-center"
+                  >
+                    {isResolvingConflict
+                      ? <Loader2 className="h-5 w-5 animate-spin" />
+                      : physioConflict.action === 'delete' ? 'Remove Anyway' : 'Save Anyway'}
+                  </button>
+                </div>
               </motion.div>
             </div>
           )}

@@ -3,6 +3,7 @@ import { User as FirebaseUser } from 'firebase/auth';
 import { Shield, CalendarPlus } from 'lucide-react';
 import { cn, asset } from '../lib/utils';
 import { Button } from './ui';
+import { showCaseStudy } from '../data/content';
 
 interface NavbarProps {
   user: FirebaseUser | null;
@@ -15,7 +16,7 @@ export default function Navbar({ user }: NavbarProps) {
     { name: 'Home', path: '/' },
     { name: 'About', path: '/about' },
     { name: 'Our Physios', path: '/physios' },
-    { name: 'Case Study', path: '/case-study' },
+    ...(showCaseStudy ? [{ name: 'Case Study', path: '/case-study' }] : []),
     { name: 'Contact', path: '/contact' },
   ];
 

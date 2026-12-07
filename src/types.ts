@@ -29,8 +29,17 @@ export interface Booking {
   notes?: string;
   physio_id: string; // ID or 'any'
   slot_id: string;
-  status: 'confirmed' | 'completed' | 'cancelled';
+  date: string; // YYYY-MM-DD
+  start_time: string; // HH:MM
+  end_time: string; // HH:MM
+  /** pending = waiting for admin approval */
+  status: 'pending' | 'confirmed' | 'completed' | 'cancelled';
   created_at: string;
+  /** When the admin last opened WhatsApp to send each message, ISO time. */
+  confirmation_sent_at?: string;
+  cancellation_sent_at?: string;
+  /** Set by the Cloud Function if the automatic WhatsApp alert to the clinic failed. */
+  clinic_alert_error?: string;
 }
 
 export interface ClinicSettings {

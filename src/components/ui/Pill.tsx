@@ -45,6 +45,7 @@ export default function Pill({ tone = 'brand', dot, pulse, caps = true, classNam
 }
 
 export const bookingStatusTone: Record<string, PillTone> = {
+  pending: 'warning',
   confirmed: 'brand',
   completed: 'success',
   cancelled: 'danger',

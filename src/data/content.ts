@@ -2,6 +2,9 @@ import {
   Activity, HeartPulse, Bone, Baby, Accessibility, Dumbbell, type LucideIcon,
 } from 'lucide-react';
 
+/** Set to true to show the case study page again (navbar, footer and its URLs). */
+export const showCaseStudy = false;
+
 export const clinic = {
   name: 'Rewake Physio & Rehab',
   phoneDisplay: '+91 90746 34870',

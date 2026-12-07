@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Phone, Mail, MapPin, Facebook, Twitter, Instagram } from 'lucide-react';
 import { asset } from '../lib/utils';
+import { showCaseStudy } from '../data/content';
 
 export default function Footer() {
   return (
@@ -46,7 +47,9 @@ export default function Footer() {
               <li><Link to="/physios" className="hover:text-primary-300 transition-colors">Our Physios</Link></li>
               <li><Link to="/book" className="hover:text-primary-300 transition-colors">Book Appointment</Link></li>
               <li><Link to="/contact" className="hover:text-primary-300 transition-colors">Contact</Link></li>
-              <li><Link to="/case-study" className="hover:text-primary-300 transition-colors">Case Study</Link></li>
+              {showCaseStudy && (
+                <li><Link to="/case-study" className="hover:text-primary-300 transition-colors">Case Study</Link></li>
+              )}
             </ul>
           </div>
 

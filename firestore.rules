@@ -34,7 +34,8 @@ service cloud.firestore {
 
     // Bookings: Admin can read/write all, Patients can create
     match /bookings/{bookingId} {
-      allow create: if true; // Patients can book without login
+      // Patients can book without login, but every new booking waits for admin approval
+      allow create: if request.resource.data.status == 'pending';
       allow read, update, delete: if isAdmin();
     }
     

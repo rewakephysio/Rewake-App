@@ -3,8 +3,8 @@ import { collection, query, where, getDocs, addDoc, updateDoc, doc, serverTimest
 import { db, auth } from '../firebase';
 import { Physio, Slot } from '../types';
 import { getNext7Days, generateSlots } from '../lib/slotUtils';
-import { format } from 'date-fns';
-import { CheckCircle2, Calendar, User, Phone, ClipboardList, Clock, ArrowRight, ArrowLeft, Loader2, Users, Check, Printer } from 'lucide-react';
+import { format, parseISO } from 'date-fns';
+import { CheckCircle2, Calendar, User, Phone, ClipboardList, Clock, ArrowRight, ArrowLeft, Loader2, Users, Check, Printer, Hourglass } from 'lucide-react';
 import { cn, initials } from '../lib/utils';
 import { toast } from 'sonner';
 import { Button, SectionHeader, TextField, TextArea } from '../components/ui';
@@ -72,6 +72,7 @@ const stepLabels = [
 export default function BookAppointment() {
   const [step, setStep] = useState(1);
   const [physios, setPhysios] = useState<Physio[]>([]);
+  const [physiosLoaded, setPhysiosLoaded] = useState(false);
   const [selectedDate, setSelectedDate] = useState<string>(format(new Date(), 'yyyy-MM-dd'));
   const [selectedPhysio, setSelectedPhysio] = useState<string>('any');
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -89,6 +90,20 @@ export default function BookAppointment() {
 
   const next7Days = getNext7Days();
 
+  // Only physios who work on the selected weekday (e.g. "Monday") can be booked for it.
+  const selectedWeekday = format(parseISO(selectedDate), 'EEEE');
+  const physiosOn = (weekday: string) => physios.filter(p => p.working_days?.includes(weekday));
+  const availablePhysios = physiosOn(selectedWeekday);
+  // No physio works on the selected day, so it can't be booked.
+  const dayUnavailable = physiosLoaded && availablePhysios.length === 0;
+
+  // If the chosen physio doesn't work on the newly picked date, fall back to "any".
+  useEffect(() => {
+    if (selectedPhysio !== 'any' && !availablePhysios.some(p => p.id === selectedPhysio)) {
+      setSelectedPhysio('any');
+    }
+  }, [selectedDate, physios]);
+
   useEffect(() => {
     const fetchPhysios = async () => {
       try {
@@ -96,6 +111,7 @@ export default function BookAppointment() {
         const snapshot = await getDocs(q);
         const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Physio));
         setPhysios(data);
+        setPhysiosLoaded(true);
       } catch (error) {
         handleFirestoreError(error, OperationType.LIST, 'physios');
       }
@@ -114,7 +130,7 @@ export default function BookAppointment() {
         // Always build the full day grid, then overlay any stored slot records
         // so partially-booked days still show every time option. Capacity falls
         // back to 1 so booking keeps working even before physios are seeded.
-        const capacity = Math.max(physios.length, 1);
+        const capacity = Math.max(availablePhysios.length, 1);
         const generated = generateSlots(selectedDate, bookingRules.clinicStart, bookingRules.clinicEnd, bookingRules.slotMinutes, capacity);
         const merged = generated.map(
           gen => existingSlots.find(s => s.start_time === gen.start_time) ?? gen
@@ -144,7 +160,7 @@ export default function BookAppointment() {
 
   const handleBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedSlot) return;
+    if (!selectedSlot || dayUnavailable) return;
     if (phoneError(formData.patient_phone)) {
       setPhoneTouched(true);
       document.getElementById('patient-phone')?.focus();
@@ -161,12 +177,12 @@ export default function BookAppointment() {
         date: selectedDate,
         start_time: selectedSlot.start_time,
         end_time: selectedSlot.end_time,
-        status: 'confirmed',
+        status: 'pending' as const,
         created_at: new Date().toISOString(),
       };
 
       await addDoc(collection(db, 'bookings'), bookingData);
-      toast.success('Booking confirmed successfully!');
+      toast.success('Booking request sent!');
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, 'bookings');
     }
@@ -215,10 +231,13 @@ export default function BookAppointment() {
       <div className="max-w-2xl mx-auto px-4 py-20">
         <div className="bg-white p-8 md:p-12 rounded-4xl shadow-xl border border-ink-100 text-center">
           <div className="bg-primary-100 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-8">
-            <CheckCircle2 className="h-10 w-10 text-primary-700" />
+            <Hourglass className="h-10 w-10 text-primary-700" />
           </div>
-          <h2 className="font-display text-3xl font-semibold text-ink-900 mb-2">You're booked!</h2>
-          <p className="text-ink-500 mb-10">Your appointment has been successfully scheduled. See you soon.</p>
+          <h2 className="font-display text-3xl font-semibold text-ink-900 mb-2">Request received!</h2>
+          <p className="text-ink-500 mb-10">
+            The clinic will review your booking and confirm it on WhatsApp at{' '}
+            <span className="font-bold text-ink-700">{formData.patient_phone}</span>.
+          </p>
 
           <div className="bg-paper rounded-2xl p-8 text-left mb-10 border border-ink-100">
             <h3 className="text-xs font-bold text-ink-400 uppercase tracking-widest mb-6">Appointment Details</h3>
@@ -312,6 +331,7 @@ export default function BookAppointment() {
                   {next7Days.map((day) => {
                     const dateStr = format(day, 'yyyy-MM-dd');
                     const isToday = dateStr === format(new Date(), 'yyyy-MM-dd');
+                    const noPhysio = physiosLoaded && physiosOn(format(day, 'EEEE')).length === 0;
                     return (
                       <button
                         key={dateStr}
@@ -319,13 +339,18 @@ export default function BookAppointment() {
                         className={cn(
                           'py-3 px-1 rounded-xl border-2 text-center transition-all',
                           selectedDate === dateStr
-                            ? 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
-                            : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
+                            ? noPhysio
+                              ? 'bg-ink-100 border-ink-400 text-ink-500'
+                              : 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
+                            : noPhysio
+                              ? 'border-ink-50 bg-ink-50 text-ink-400 hover:border-ink-200'
+                              : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
                         )}
+                        aria-label={`${format(day, 'EEEE, d MMMM')}${noPhysio ? ' – no physio available' : ''}`}
                       >
                         <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">{format(day, 'EEE')}</p>
                         <p className="text-lg font-extrabold leading-tight">{format(day, 'd')}</p>
-                        <p className="text-[10px] font-semibold opacity-70">{isToday ? 'Today' : format(day, 'MMM')}</p>
+                        <p className="text-[10px] font-semibold opacity-70">{noPhysio ? 'No physio' : isToday ? 'Today' : format(day, 'MMM')}</p>
                       </button>
                     );
                   })}
@@ -337,11 +362,14 @@ export default function BookAppointment() {
                 <div className="space-y-2.5">
                   <button
                     onClick={() => setSelectedPhysio('any')}
+                    disabled={dayUnavailable}
                     className={cn(
                       'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
-                      selectedPhysio === 'any'
-                        ? 'bg-primary-50 border-primary-600 text-primary-900'
-                        : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
+                      dayUnavailable
+                        ? 'bg-ink-50 border-ink-50 text-ink-400 cursor-not-allowed'
+                        : selectedPhysio === 'any'
+                          ? 'bg-primary-50 border-primary-600 text-primary-900'
+                          : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
                     )}
                   >
                     <span className="h-10 w-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mr-3 shrink-0">
@@ -351,9 +379,14 @@ export default function BookAppointment() {
                       <p className="font-bold">Any available physio</p>
                       <p className="text-xs opacity-70">We'll match you with the best fit</p>
                     </div>
-                    {selectedPhysio === 'any' && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
+                    {selectedPhysio === 'any' && !dayUnavailable && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
                   </button>
-                  {physios.map((p) => (
+                  {dayUnavailable && (
+                    <p role="status" className="text-sm text-ink-600 bg-warning-50 border border-warning-700/15 rounded-xl px-4 py-3">
+                      No physio is available on {selectedWeekday}s. Please choose another date.
+                    </p>
+                  )}
+                  {availablePhysios.map((p) => (
                     <button
                       key={p.id}
                       onClick={() => setSelectedPhysio(p.id)}
@@ -379,7 +412,7 @@ export default function BookAppointment() {
             </div>
 
             <div className="mt-10 flex justify-end">
-              <Button size="lg" iconRight={ArrowRight} onClick={() => setStep(2)}>Choose a Time</Button>
+              <Button size="lg" iconRight={ArrowRight} disabled={!physiosLoaded || dayUnavailable} onClick={() => setStep(2)}>Choose a Time</Button>
             </div>
           </div>
         )}

@@ -13,6 +13,7 @@ import Contact from './pages/Contact';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import CaseStudy from './pages/CaseStudy';
+import { showCaseStudy } from './data/content';
 import Navbar from './components/Navbar';
 import BottomNav from './components/BottomNav';
 import Footer from './components/Footer';
@@ -67,8 +68,8 @@ export default function App() {
             <Route path="/physios" element={<Physios />} />
             <Route path="/book" element={<BookAppointment />} />
             <Route path="/contact" element={<Contact />} />
-            <Route path="/case-study" element={<CaseStudy />} />
-            <Route path="/work/rewake-physio" element={<CaseStudy />} />
+            <Route path="/case-study" element={showCaseStudy ? <CaseStudy /> : <Navigate to="/" replace />} />
+            <Route path="/work/rewake-physio" element={showCaseStudy ? <CaseStudy /> : <Navigate to="/" replace />} />
             <Route path="/admin/login" element={<AdminLogin user={user} />} />
             <Route 
               path="/admin/*" 
