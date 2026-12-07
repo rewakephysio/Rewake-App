@@ -29,13 +29,14 @@ export function generateSlots(
   return slots;
 }
 
-export function getNext7Days() {
+/** The next `total` working days, starting today, skipping Sundays. */
+export function getBookableDays(total: number) {
   const days = [];
   const today = startOfDay(new Date());
   let count = 0;
   let offset = 0;
   
-  while (count < 7) {
+  while (count < total) {
     const day = addDays(today, offset);
     // Skip Sundays (0)
     if (day.getDay() !== 0) {

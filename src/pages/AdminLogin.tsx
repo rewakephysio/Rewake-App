@@ -81,6 +81,8 @@ export default function AdminLogin({ user }: AdminLoginProps) {
       let message = "Failed to login. Please try again.";
       if (error.code === 'auth/popup-blocked') {
         message = "Login popup was blocked by your browser. Please allow popups for this site.";
+      } else if (error.code === 'auth/unauthorized-domain') {
+        message = `Sign-in isn't enabled for ${window.location.hostname} yet. In the Firebase Console, go to Authentication → Settings → Authorized domains and add "${window.location.hostname}".`;
       } else if (error.code === 'auth/cancelled-popup-request') {
         message = "Login was cancelled.";
       } else if (error.message) {

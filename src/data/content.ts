@@ -77,6 +77,6 @@ export const bookingRules = {
   clinicStart: '09:00',
   clinicEnd: '17:00',
   slotMinutes: 90,
-  bookableDays: 7,
+  bookableDays: 6, // working days shown in the date picker (Sundays are skipped)
   closedDay: 'Sunday',
 };

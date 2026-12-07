@@ -9,6 +9,7 @@ import {
   Loader2, Trash2, Edit2, LogOut, LayoutDashboard, Users, Settings, AlertCircle, Bell, Hourglass
 } from 'lucide-react';
 import { notifyPatient } from '../lib/notifications';
+import { phoneError, formatIndianMobile } from '../lib/validation';
 import { cn, initials } from '../lib/utils';
 import { Badge, Pill, bookingStatusTone, SegmentedControl, ChoiceChip } from '../components/ui';
 import { toast } from 'sonner';
@@ -394,10 +395,17 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
   const handleEditBooking = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingBooking) return;
+    if (phoneError(editingBooking.patient_phone)) {
+      document.getElementById('edit-booking-phone')?.focus();
+      return;
+    }
     setIsSaving(true);
     try {
       const { id, ...data } = editingBooking;
-      await updateDoc(doc(db, 'bookings', id), data);
+      await updateDoc(doc(db, 'bookings', id), {
+        ...data,
+        patient_phone: formatIndianMobile(data.patient_phone),
+      });
       setIsEditBookingModalOpen(false);
       setEditingBooking(null);
       toast.success('Booking updated successfully!');
@@ -1189,14 +1197,27 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-semibold text-ink-700">Phone Number</label>
+                    <label htmlFor="edit-booking-phone" className="text-sm font-semibold text-ink-700">Phone Number</label>
                     <input
+                      id="edit-booking-phone"
                       required
                       type="tel"
+                      inputMode="tel"
                       value={editingBooking.patient_phone}
                       onChange={e => setEditingBooking(prev => prev ? ({ ...prev, patient_phone: e.target.value }) : null)}
-                      className="w-full px-4 py-3 rounded-xl border border-ink-200 focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none transition-all"
+                      aria-invalid={phoneError(editingBooking.patient_phone) ? true : undefined}
+                      aria-describedby={phoneError(editingBooking.patient_phone) ? 'edit-booking-phone-error' : undefined}
+                      className={cn(
+                        "w-full px-4 py-3 rounded-xl border focus:ring-2 focus:border-transparent outline-none transition-all",
+                        phoneError(editingBooking.patient_phone) ? "border-danger-600 focus:ring-danger-600" : "border-ink-200 focus:ring-primary-500"
+                      )}
                     />
+                    {phoneError(editingBooking.patient_phone) && (
+                      <p id="edit-booking-phone-error" className="text-sm font-semibold text-danger-700 flex items-center gap-1.5">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        {phoneError(editingBooking.patient_phone)}
+                      </p>
+                    )}
                   </div>
 
                   <div className="space-y-2">

@@ -55,6 +55,12 @@ export default function Navbar({ user }: NavbarProps) {
           </nav>
 
           <div className="flex items-center gap-2">
+            {/* Hidden on the booking page itself — the patient is already booking */}
+            {location.pathname !== '/book' && (
+              <Button to="/book" size="sm" icon={CalendarPlus} className="py-2.5 shadow-sm">
+                Book Now
+              </Button>
+            )}
             <Link
               to={user ? '/admin' : '/admin/login'}
               title="Admin portal"
@@ -68,9 +74,6 @@ export default function Navbar({ user }: NavbarProps) {
             >
               <Shield className="h-5 w-5" />
             </Link>
-            <Button to="/book" size="sm" icon={CalendarPlus} className="py-2.5 shadow-sm">
-              Book Now
-            </Button>
           </div>
         </div>
       </div>

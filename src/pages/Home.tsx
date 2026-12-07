@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { Button, Pill, SectionHeader, StatChip, StepItem, Card } from '../components/ui';
 import ServiceCard from '../components/ServiceCard';
 import TestimonialCard, { StarRow } from '../components/TestimonialCard';
-import { services, testimonials, bookingSteps, clinic } from '../data/content';
+import { services, testimonials, bookingSteps, bookingRules, clinic } from '../data/content';
 import { fadeUp, fadeScale } from '../lib/motion';
 import { asset } from '../lib/utils';
 
@@ -51,7 +51,7 @@ export default function Home() {
               <StatChip
                 icon={CalendarCheck}
                 value="Same-week slots"
-                label="Book up to 7 days ahead"
+                label={`Book up to ${bookingRules.bookableDays} days ahead`}
                 className="absolute -bottom-5 -left-5 hidden sm:flex"
               />
               <StatChip

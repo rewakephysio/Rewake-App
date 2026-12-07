@@ -15,6 +15,7 @@ import AdminDashboard from './pages/AdminDashboard';
 import CaseStudy from './pages/CaseStudy';
 import { showCaseStudy } from './data/content';
 import Navbar from './components/Navbar';
+import ScrollToTop from './components/ScrollToTop';
 import BottomNav from './components/BottomNav';
 import Footer from './components/Footer';
 import { Toaster } from 'sonner';
@@ -58,6 +59,7 @@ export default function App() {
 
   return (
     <Router basename={import.meta.env.BASE_URL}>
+      <ScrollToTop />
       <MotionConfig reducedMotion="user">
       <div className="flex flex-col min-h-screen bg-paper font-sans">
         <Navbar user={user} />

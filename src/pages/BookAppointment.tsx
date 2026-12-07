@@ -2,14 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { collection, query, where, getDocs, addDoc, updateDoc, doc, serverTimestamp, getDoc } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Physio, Slot } from '../types';
-import { getNext7Days, generateSlots } from '../lib/slotUtils';
+import { getBookableDays, generateSlots } from '../lib/slotUtils';
 import { format, parseISO } from 'date-fns';
 import { CheckCircle2, Calendar, User, Phone, ClipboardList, Clock, ArrowRight, ArrowLeft, Loader2, Users, Check, Printer, Hourglass } from 'lucide-react';
 import { cn, initials } from '../lib/utils';
 import { toast } from 'sonner';
 import { Button, SectionHeader, TextField, TextArea } from '../components/ui';
 import { bookingRules, clinic } from '../data/content';
-import { phoneError } from '../lib/validation';
+import { phoneError, formatIndianMobile } from '../lib/validation';
 
 enum OperationType {
   CREATE = 'create',
@@ -88,7 +88,7 @@ export default function BookAppointment() {
     notes: '',
   });
 
-  const next7Days = getNext7Days();
+  const bookableDays = getBookableDays(bookingRules.bookableDays);
 
   // Only physios who work on the selected weekday (e.g. "Monday") can be booked for it.
   const selectedWeekday = format(parseISO(selectedDate), 'EEEE');
@@ -172,6 +172,7 @@ export default function BookAppointment() {
       // 1. Save Booking
       const bookingData = {
         ...formData,
+        patient_phone: formatIndianMobile(formData.patient_phone),
         physio_id: selectedPhysio,
         slot_id: selectedSlot.id || 'generated',
         date: selectedDate,
@@ -270,18 +271,44 @@ export default function BookAppointment() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-14 lg:py-20">
+    <div className="max-w-4xl mx-auto px-3 sm:px-4 pt-4 pb-8 sm:py-14 lg:py-20">
+      {/* Mobile: compact title + progress, so the form starts near the top of the screen */}
+      <div className="sm:hidden mb-4 px-1">
+        <div className="flex items-baseline justify-between gap-3 mb-2">
+          <h1 className="font-display text-2xl font-semibold text-ink-900">Book your session</h1>
+          <span className="text-xs font-bold text-ink-500 whitespace-nowrap">Step {step} of {stepLabels.length}</span>
+        </div>
+        <div
+          className="flex gap-1.5"
+          role="progressbar"
+          aria-label="Booking progress"
+          aria-valuemin={1}
+          aria-valuemax={stepLabels.length}
+          aria-valuenow={step}
+          aria-valuetext={`Step ${step} of ${stepLabels.length}: ${stepLabels[step - 1].label}`}
+        >
+          {stepLabels.map((s, idx) => (
+            <div
+              key={s.label}
+              className={cn('h-1.5 flex-1 rounded-full transition-colors', idx < step ? 'bg-primary-600' : 'bg-ink-200')}
+            />
+          ))}
+        </div>
+        <p className="mt-1.5 text-xs font-semibold text-primary-800">{stepLabels[step - 1].label}</p>
+      </div>
+
+      {/* Tablet & desktop: full header */}
       <SectionHeader
         as="h1"
         size="page"
         eyebrow="Online booking"
         title="Book your session"
         subtitle="Three quick steps — no account needed."
-        className="mb-10"
+        className="hidden sm:block mb-10"
       />
 
       {/* Labeled Progress Stepper */}
-      <div className="flex items-start justify-center mb-12">
+      <div className="hidden sm:flex items-start justify-center mb-12">
         {stepLabels.map((s, idx) => {
           const stepNum = idx + 1;
           const done = step > stepNum;
@@ -315,20 +342,26 @@ export default function BookAppointment() {
         })}
       </div>
 
-      <div className="bg-white rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 overflow-hidden">
+      {/* On phones, step 1 shows two separate cards; otherwise everything sits inside one card */}
+      <div className={cn(step !== 1 ? 'bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 overflow-hidden' : 'sm:bg-white sm:rounded-4xl sm:shadow-xl sm:shadow-ink-100/60 sm:border sm:border-ink-100 sm:overflow-hidden')}>
         {/* Step 1: Date & Therapist */}
         {step === 1 && (
-          <div className="p-6 sm:p-8 md:p-12">
-            <h3 className="text-xl md:text-2xl font-extrabold text-ink-900 mb-8 flex items-center">
+          <div className="sm:p-8 md:p-12">
+            <h3 className="hidden sm:flex text-xl md:text-2xl font-extrabold text-ink-900 mb-8 items-center">
               <Calendar className="mr-3 h-6 w-6 text-primary-700" />
               When would you like to come in?
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
-              <div>
-                <label className="block text-sm font-bold text-ink-700 mb-4">Choose a date</label>
-                <div className="grid grid-cols-4 gap-2.5">
-                  {next7Days.map((day) => {
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-10 items-start">
+              <section aria-labelledby="choose-date-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
+                <h2 id="choose-date-title" className="text-base font-extrabold text-ink-900 mb-4 flex items-center sm:block sm:text-sm sm:font-bold sm:text-ink-700">
+                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
+                    <Calendar className="h-5 w-5" />
+                  </span>
+                  Choose a date
+                </h2>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {bookableDays.map((day) => {
                     const dateStr = format(day, 'yyyy-MM-dd');
                     const isToday = dateStr === format(new Date(), 'yyyy-MM-dd');
                     const noPhysio = physiosLoaded && physiosOn(format(day, 'EEEE')).length === 0;
@@ -355,10 +388,18 @@ export default function BookAppointment() {
                     );
                   })}
                 </div>
-              </div>
+              </section>
 
-              <div>
-                <label className="block text-sm font-bold text-ink-700 mb-4">Choose a physio</label>
+              <section aria-labelledby="choose-physio-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
+                <div className="mb-4 flex items-center">
+                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
+                    <Users className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 id="choose-physio-title" className="text-base font-extrabold text-ink-900 leading-tight sm:text-sm sm:font-bold sm:text-ink-700">Choose a physio</h2>
+                    <p className="text-xs text-ink-500 sm:hidden">Available on {format(parseISO(selectedDate), 'EEE, d MMM')}</p>
+                  </div>
+                </div>
                 <div className="space-y-2.5">
                   <button
                     onClick={() => setSelectedPhysio('any')}
@@ -408,10 +449,10 @@ export default function BookAppointment() {
                     </button>
                   ))}
                 </div>
-              </div>
+              </section>
             </div>
 
-            <div className="mt-10 flex justify-end">
+            <div className="mt-4 sm:mt-10 flex justify-end">
               <Button size="lg" iconRight={ArrowRight} disabled={!physiosLoaded || dayUnavailable} onClick={() => setStep(2)}>Choose a Time</Button>
             </div>
           </div>
@@ -419,12 +460,12 @@ export default function BookAppointment() {
 
         {/* Step 2: Time Slots */}
         {step === 2 && (
-          <div className="p-6 sm:p-8 md:p-12">
-            <h3 className="text-xl md:text-2xl font-extrabold text-ink-900 mb-2 flex items-center">
+          <div className="p-4 sm:p-8 md:p-12">
+            <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-ink-900 mb-1 sm:mb-2 flex items-center">
               <Clock className="mr-3 h-6 w-6 text-primary-700" />
               Pick a time slot
             </h3>
-            <p className="text-sm text-ink-400 mb-8">
+            <p className="text-sm text-ink-400 mb-5 sm:mb-8">
               Showing availability for <span className="font-bold text-ink-700">{format(new Date(selectedDate), 'EEEE, MMMM do')}</span>
             </p>
 
@@ -474,7 +515,7 @@ export default function BookAppointment() {
               </div>
             )}
 
-            <div className="mt-10 flex justify-between items-center">
+            <div className="mt-6 sm:mt-10 flex justify-between items-center">
               <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(1)}>Back</Button>
               <Button size="lg" iconRight={ArrowRight} disabled={!selectedSlot} onClick={() => setStep(3)}>
                 Your Details
@@ -485,14 +526,14 @@ export default function BookAppointment() {
 
         {/* Step 3: Patient Details */}
         {step === 3 && (
-          <div className="p-6 sm:p-8 md:p-12">
-            <h3 className="text-xl md:text-2xl font-extrabold text-ink-900 mb-8 flex items-center">
+          <div className="p-4 sm:p-8 md:p-12">
+            <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-ink-900 mb-5 sm:mb-8 flex items-center">
               <ClipboardList className="mr-3 h-6 w-6 text-primary-700" />
               Almost done — your details
             </h3>
 
             {/* Booking Summary — shown up front so users confirm what they picked */}
-            <div className="bg-primary-50 border border-primary-100 p-5 rounded-2xl mb-8 flex flex-wrap gap-x-8 gap-y-3 text-sm">
+            <div className="bg-primary-50 border border-primary-100 p-4 sm:p-5 rounded-2xl mb-5 sm:mb-8 flex flex-wrap gap-x-8 gap-y-3 text-sm">
               <div className="flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-primary-700" />
                 <span className="font-bold text-ink-900">{format(new Date(selectedDate), 'EEE, MMM do')}</span>
@@ -514,8 +555,8 @@ export default function BookAppointment() {
               </button>
             </div>
 
-            <form onSubmit={handleBooking} className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <form onSubmit={handleBooking} className="space-y-4 sm:space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 <TextField
                   id="patient-name"
                   label="Full Name"
