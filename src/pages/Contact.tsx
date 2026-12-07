@@ -45,7 +45,7 @@ export default function Contact() {
         {/* Contact Info */}
         <div className="lg:col-span-1 space-y-5">
           {[
-            { icon: Phone, title: 'Call Us', value: clinic.phoneDisplay, href: clinic.phoneHref, desc: 'Mon–Sat from 9am to 5pm' },
+            { icon: Phone, title: 'Call Us', value: clinic.phoneDisplay, href: clinic.phoneHref, desc: 'Mon–Sat from 9:30am to 5:30pm' },
             { icon: Mail, title: 'Email Us', value: clinic.email, href: `mailto:${clinic.email}`, desc: 'We reply within 24 hours' },
             { icon: MapPin, title: 'Visit Us', value: clinic.addressLine, href: undefined, desc: clinic.addressArea },
           ].map((item) => (

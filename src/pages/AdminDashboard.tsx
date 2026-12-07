@@ -90,7 +90,7 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     specialization: '',
     phone: '',
     working_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-    working_hours: { start: '09:00', end: '17:00' },
+    working_hours: { start: '09:30', end: '17:30' },
     scheduleType: 'daily' as 'daily' | 'weekly'
   });
   const [editingPhysioId, setEditingPhysioId] = useState<string | null>(null);
@@ -115,7 +115,7 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
     specialization: '',
     phone: '',
     working_days: [...DAILY_DAYS],
-    working_hours: { start: '09:00', end: '17:00' },
+    working_hours: { start: '09:30', end: '17:30' },
     scheduleType: 'daily' as 'daily' | 'weekly'
   });
 

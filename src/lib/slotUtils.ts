@@ -2,9 +2,9 @@ import { addMinutes, format, parse, startOfDay, isBefore, isAfter, addDays } fro
 
 export function generateSlots(
   date: string,
-  clinicStart: string, // "09:00"
-  clinicEnd: string,   // "19:00"
-  duration: number,    // 90
+  clinicStart: string, // "09:30"
+  clinicEnd: string,   // "17:30"
+  duration: number,    // minutes, e.g. 60
   activePhysiosCount: number
 ) {
   const slots = [];

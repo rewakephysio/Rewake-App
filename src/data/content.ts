@@ -18,7 +18,7 @@ export const clinic = {
   email: 'rewakephysiotherapy@gmail.com',
   addressLine: 'Highschool Padi, Melattur Road',
   addressArea: 'Pandikkad, PIN 676521, Kerala',
-  hours: 'Mon–Sat, 9am–5pm',
+  hours: 'Mon–Sat, 9:30am–5:30pm',
   /**
    * Google Maps link sent to patients with their booking confirmation.
    * For an exact pin: open the clinic in Google Maps → Share → Copy link, and paste it here.
@@ -80,9 +80,9 @@ export const bookingSteps = [
 
 /** Booking engine defaults — shared by the booking page and the case study. */
 export const bookingRules = {
-  clinicStart: '09:00',
-  clinicEnd: '17:00',
-  slotMinutes: 90,
+  clinicStart: '09:30',
+  clinicEnd: '17:30',
+  slotMinutes: 60, // 1-hour slots: 9:30, 10:30 … 16:30
   bookableDays: 6, // working days shown in the date picker (Sundays are skipped)
   closedDay: 'Sunday',
 };

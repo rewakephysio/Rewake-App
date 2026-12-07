@@ -132,14 +132,11 @@ export default function BookAppointment() {
         // back to 1 so booking keeps working even before physios are seeded.
         const capacity = Math.max(availablePhysios.length, 1);
         const generated = generateSlots(selectedDate, bookingRules.clinicStart, bookingRules.clinicEnd, bookingRules.slotMinutes, capacity);
-        const merged = generated.map(
-          gen => existingSlots.find(s => s.start_time === gen.start_time) ?? gen
+        // A stored record only counts if it is the same slot (same start AND end), so
+        // records left over from an older slot length never show up or block a time.
+        let all = generated.map(
+          gen => existingSlots.find(s => s.start_time === gen.start_time && s.end_time === gen.end_time) ?? gen
         );
-        // Keep any admin-created slots that fall outside the standard grid
-        const extras = existingSlots.filter(
-          s => !generated.some(g => g.start_time === s.start_time)
-        );
-        let all = [...merged, ...extras].sort((a, b) => a.start_time.localeCompare(b.start_time));
 
         // Hide times that have already passed today
         if (selectedDate === format(new Date(), 'yyyy-MM-dd')) {

@@ -116,7 +116,7 @@ export default function Home() {
               <ul className="space-y-4">
                 {[
                   { icon: Users, text: 'Certified, experienced physiotherapists' },
-                  { icon: Clock, text: 'Flexible 90-minute sessions, Mon–Sat' },
+                  { icon: Clock, text: 'Flexible 1-hour sessions, Mon–Sat' },
                   { icon: CalendarCheck, text: 'Instant online booking — no sign-up needed' },
                 ].map(({ icon: Icon, text }) => (
                   <li key={text} className="flex items-center gap-3 text-white">
