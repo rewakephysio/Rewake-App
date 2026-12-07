@@ -130,7 +130,7 @@ export default function Home() {
             </div>
             <div className="grid grid-cols-2 gap-5">
               {[
-                { label: 'Years of Experience', value: '3+' },
+                { label: 'Years of Experience', value: '4+' },
                 { label: 'Happy Patients', value: '2k+' },
                 { label: 'Expert Physios', value: '10+' },
                 { label: 'Recovery Programs', value: '15+' },

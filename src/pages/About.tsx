@@ -63,7 +63,7 @@ export default function About() {
       <section className="bg-ink-900 text-white px-8 py-14 md:p-16 rounded-4xl shadow-2xl">
         <div className="grid grid-cols-2 md:grid-cols-4 gap-10 text-center">
           {[
-            { label: 'Years Experience', value: '3+' },
+            { label: 'Years Experience', value: '4+' },
             { label: 'Happy Patients', value: '2k+' },
             { label: 'Expert Physios', value: '10+' },
             { label: 'Awards Won', value: '5+' },
