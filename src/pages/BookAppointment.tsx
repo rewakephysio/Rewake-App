@@ -352,7 +352,7 @@ export default function BookAppointment() {
               When would you like to come in?
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-10 items-start">
+            <div className="grid grid-cols-1 gap-4 sm:gap-16">
               <section aria-labelledby="choose-date-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
                 <h2 id="choose-date-title" className="text-base font-extrabold text-ink-900 mb-4 flex items-center sm:block sm:text-sm sm:font-bold sm:text-ink-700">
                   <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
@@ -360,7 +360,7 @@ export default function BookAppointment() {
                   </span>
                   Choose a date
                 </h2>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
                   {bookableDays.map((day) => {
                     const dateStr = format(day, 'yyyy-MM-dd');
                     const isToday = dateStr === format(new Date(), 'yyyy-MM-dd');
@@ -401,31 +401,30 @@ export default function BookAppointment() {
                   </div>
                 </div>
                 <div className="space-y-2.5">
-                  <button
-                    onClick={() => setSelectedPhysio('any')}
-                    disabled={dayUnavailable}
-                    className={cn(
-                      'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
-                      dayUnavailable
-                        ? 'bg-ink-50 border-ink-50 text-ink-400 cursor-not-allowed'
-                        : selectedPhysio === 'any'
-                          ? 'bg-primary-50 border-primary-600 text-primary-900'
-                          : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
-                    )}
-                  >
-                    <span className="h-10 w-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mr-3 shrink-0">
-                      <Users className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="font-bold">Any available physio</p>
-                      <p className="text-xs opacity-70">We'll match you with the best fit</p>
-                    </div>
-                    {selectedPhysio === 'any' && !dayUnavailable && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
-                  </button>
                   {dayUnavailable && (
                     <p role="status" className="text-sm text-ink-600 bg-warning-50 border border-warning-700/15 rounded-xl px-4 py-3">
                       No physio is available on {selectedWeekday}s. Please choose another date.
                     </p>
+                  )}
+                  {!dayUnavailable && (
+                    <button
+                      onClick={() => setSelectedPhysio('any')}
+                      className={cn(
+                        'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
+                        selectedPhysio === 'any'
+                          ? 'bg-primary-50 border-primary-600 text-primary-900'
+                          : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
+                      )}
+                    >
+                      <span className="h-10 w-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mr-3 shrink-0">
+                        <Users className="h-5 w-5" />
+                      </span>
+                      <div>
+                        <p className="font-bold">Any available physio</p>
+                        <p className="text-xs opacity-70">We'll match you with the best fit</p>
+                      </div>
+                      {selectedPhysio === 'any' && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
+                    </button>
                   )}
                   {availablePhysios.map((p) => (
                     <button
