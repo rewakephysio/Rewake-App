@@ -44,11 +44,13 @@ export function buildMessage(kind: NotificationKind, booking: Booking, physioNam
         '',
         `Your physiotherapy appointment at ${clinic.name} is confirmed. ✅`,
         '',
-        `Date: ${prettyDate(booking.date)}`,
-        `Time: ${booking.start_time} – ${booking.end_time}`,
-        `Physio: ${physioName}`,
+        // *text* shows as bold in WhatsApp
+        `Date: *${prettyDate(booking.date)}*`,
+        `Time: *${booking.start_time} – ${booking.end_time}*`,
+        `Physio: *${physioName}*`,
         '',
         `Address: ${clinic.addressLine}, ${clinic.addressArea}`,
+        `Location: ${clinic.mapsUrl}`,
         '',
         'Please reply to this message if you need to make any change. See you soon!',
       ].join('\n');

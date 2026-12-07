@@ -19,6 +19,12 @@ export const clinic = {
   addressLine: 'Highschool Padi, Melattur Road',
   addressArea: 'Pandikkad, PIN 676521, Kerala',
   hours: 'Mon–Sat, 9am–5pm',
+  /**
+   * Google Maps link sent to patients with their booking confirmation.
+   * For an exact pin: open the clinic in Google Maps → Share → Copy link, and paste it here.
+   */
+  mapsUrl: 'https://www.google.com/maps/search/?api=1&query=' +
+    encodeURIComponent('Rewake Physio & Rehab, Highschool Padi, Melattur Road, Pandikkad, Kerala 676521'),
 };
 
 export interface Service {
