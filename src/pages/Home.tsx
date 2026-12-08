@@ -84,8 +84,8 @@ export default function Home() {
       {/* How it works */}
       <section className="py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SectionHeader eyebrow="How it works" title="Booked in three simple steps" />
-          <ol className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-5xl mx-auto">
+          <SectionHeader eyebrow="How it works" title="Booked in two simple steps" />
+          <ol className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
             {bookingSteps.map((step) => (
               <li key={step.num}>
                 <StepItem num={step.num} title={step.title} desc={step.desc} className="h-full" />

@@ -63,8 +63,7 @@ function handleFirestoreError(error: unknown, operationType: OperationType, path
 }
 
 const stepLabels = [
-  { label: 'Date & Physio', icon: Calendar },
-  { label: 'Time Slot', icon: Clock },
+  { label: 'Appointment', icon: Calendar },
   { label: 'Your Details', icon: ClipboardList },
 ];
 
@@ -300,7 +299,7 @@ export default function BookAppointment() {
         size="page"
         eyebrow="Online booking"
         title="Book your session"
-        subtitle="Three quick steps — no account needed."
+        subtitle="Two quick steps — no account needed."
         className="hidden sm:block mb-10"
       />
 
@@ -328,7 +327,7 @@ export default function BookAppointment() {
                   {s.label}
                 </span>
               </div>
-              {stepNum < 3 && (
+              {stepNum < stepLabels.length && (
                 <div className={cn(
                   'w-10 sm:w-20 h-0.5 mt-5 rounded-full transition-colors',
                   step > stepNum ? 'bg-primary-600' : 'bg-ink-200'
@@ -341,7 +340,7 @@ export default function BookAppointment() {
 
       {/* On phones, step 1 shows two separate cards; otherwise everything sits inside one card */}
       <div className={cn(step !== 1 ? 'bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 overflow-hidden' : 'sm:bg-white sm:rounded-4xl sm:shadow-xl sm:shadow-ink-100/60 sm:border sm:border-ink-100 sm:overflow-hidden')}>
-        {/* Step 1: Date & Therapist */}
+        {/* Step 1: Date, Physio & Time Slot */}
         {step === 1 && (
           <div className="sm:p-8 md:p-12">
             <h3 className="hidden sm:flex text-xl md:text-2xl font-extrabold text-ink-900 mb-8 items-center">
@@ -446,82 +445,71 @@ export default function BookAppointment() {
                   ))}
                 </div>
               </section>
+
+              {/* Time Slot selection — inline in step 1 */}
+              <section aria-labelledby="choose-slot-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
+                <div className="mb-4 flex items-center">
+                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
+                    <Clock className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 id="choose-slot-title" className="text-base font-extrabold text-ink-900 leading-tight sm:text-sm sm:font-bold sm:text-ink-700">Choose a time slot</h2>
+                    <p className="text-xs text-ink-500 sm:hidden">Showing availability for {format(parseISO(selectedDate), 'EEE, d MMM')}</p>
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="flex items-center justify-center py-12">
+                    <Loader2 className="h-8 w-8 text-primary-600 animate-spin" />
+                  </div>
+                ) : slots.length === 0 ? (
+                  <div className="text-center py-8 bg-paper rounded-2xl border border-ink-100">
+                    <Calendar className="h-8 w-8 text-ink-300 mx-auto mb-3" />
+                    <p className="font-bold text-ink-700 mb-1">No slots left for this date</p>
+                    <p className="text-sm text-ink-400">Please pick another day above, or call us at {clinic.phoneDisplay}.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                    {slots.map((slot, idx) => {
+                      const unavailable = slot.available_capacity === 0 || slot.is_blocked;
+                      const selected = selectedSlot?.start_time === slot.start_time;
+                      return (
+                        <button
+                          key={idx}
+                          disabled={unavailable}
+                          onClick={() => setSelectedSlot(slot)}
+                          className={cn(
+                            'py-3 px-1 rounded-xl border-2 text-center transition-all',
+                            selected
+                              ? 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
+                              : unavailable
+                                ? 'bg-ink-50 border-ink-50 text-ink-300 cursor-not-allowed'
+                                : 'border-ink-100 bg-white text-ink-700 hover:border-primary-400'
+                          )}
+                        >
+                          <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">
+                            {unavailable ? 'Full' : `${slot.available_capacity} left`}
+                          </p>
+                          <p className="text-base font-extrabold leading-tight">{slot.start_time}</p>
+                          <p className="text-[10px] font-semibold opacity-70">{slot.end_time}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </div>
 
             <div className="mt-4 sm:mt-10 flex justify-end">
-              <Button size="lg" iconRight={ArrowRight} disabled={!physiosLoaded || dayUnavailable} onClick={() => setStep(2)}>Choose a Time</Button>
-            </div>
-          </div>
-        )}
-
-        {/* Step 2: Time Slots */}
-        {step === 2 && (
-          <div className="p-4 sm:p-8 md:p-12">
-            <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-ink-900 mb-1 sm:mb-2 flex items-center">
-              <Clock className="mr-3 h-6 w-6 text-primary-700" />
-              Pick a time slot
-            </h3>
-            <p className="text-sm text-ink-400 mb-5 sm:mb-8">
-              Showing availability for <span className="font-bold text-ink-700">{format(new Date(selectedDate), 'EEEE, MMMM do')}</span>
-            </p>
-
-            {loading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="h-8 w-8 text-primary-600 animate-spin" />
-              </div>
-            ) : slots.length === 0 ? (
-              <div className="text-center py-12 bg-paper rounded-2xl border border-ink-100">
-                <Calendar className="h-10 w-10 text-ink-300 mx-auto mb-4" />
-                <p className="font-bold text-ink-700 mb-1">No slots left for this date</p>
-                <p className="text-sm text-ink-400 mb-6">Please pick another day, or call us at {clinic.phoneDisplay}.</p>
-                <Button size="sm" onClick={() => setStep(1)}>Choose Another Date</Button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {slots.map((slot, idx) => {
-                  const unavailable = slot.available_capacity === 0 || slot.is_blocked;
-                  const selected = selectedSlot?.start_time === slot.start_time;
-                  return (
-                    <button
-                      key={idx}
-                      disabled={unavailable}
-                      onClick={() => setSelectedSlot(slot)}
-                      className={cn(
-                        'p-5 rounded-2xl border-2 text-center transition-all',
-                        selected
-                          ? 'bg-primary-700 border-primary-700 text-white shadow-lg shadow-primary-200'
-                          : unavailable
-                            ? 'bg-ink-50 border-ink-50 text-ink-300 cursor-not-allowed'
-                            : 'border-ink-100 bg-white text-ink-700 hover:border-primary-400'
-                      )}
-                    >
-                      <p className="text-lg font-extrabold mb-0.5">{slot.start_time}</p>
-                      <p className="text-xs opacity-70 mb-2">until {slot.end_time}</p>
-                      <span className={cn(
-                        'inline-block text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full',
-                        selected ? 'bg-white/20 text-white'
-                          : unavailable ? 'bg-ink-100 text-ink-400'
-                          : 'bg-primary-50 text-primary-800'
-                      )}>
-                        {unavailable ? 'Fully booked' : `${slot.available_capacity} left`}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <div className="mt-6 sm:mt-10 flex justify-between items-center">
-              <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(1)}>Back</Button>
-              <Button size="lg" iconRight={ArrowRight} disabled={!selectedSlot} onClick={() => setStep(3)}>
+              <Button size="lg" iconRight={ArrowRight} disabled={!physiosLoaded || dayUnavailable || !selectedSlot} onClick={() => setStep(2)}>
                 Your Details
               </Button>
             </div>
           </div>
         )}
 
-        {/* Step 3: Patient Details */}
-        {step === 3 && (
+        {/* Step 2: Patient Details */}
+        {step === 2 && (
           <div className="p-4 sm:p-8 md:p-12">
             <h3 className="text-lg sm:text-xl md:text-2xl font-extrabold text-ink-900 mb-5 sm:mb-8 flex items-center">
               <ClipboardList className="mr-3 h-6 w-6 text-primary-700" />
@@ -601,7 +589,7 @@ export default function BookAppointment() {
               />
 
               <div className="pt-2 flex justify-between items-center">
-                <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(2)}>Back</Button>
+                <Button variant="ghost" icon={ArrowLeft} onClick={() => setStep(1)}>Back</Button>
                 <Button type="submit" size="lg" icon={CheckCircle2} loading={loading}>
                   Confirm Booking
                 </Button>

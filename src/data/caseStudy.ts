@@ -25,7 +25,7 @@ export const meta = {
   product: 'Rewake Physio & Rehab',
   tagline: 'A clinic booking flow that feels as calm as the clinic.',
   summary:
-    'Rewake is a single-clinic physiotherapy practice in Pandikkad, Kerala, whose patients book on phones between work and family. This redesign turned a generic template into a three-step, sign-up-free booking flow on a deliberately small design system.',
+    'Rewake is a single-clinic physiotherapy practice in Pandikkad, Kerala, whose patients book on phones between work and family. This redesign turned a generic template into a two-step, sign-up-free booking flow on a deliberately small design system.',
   facts: [
     { label: 'Role', value: 'Product design & front-end build' },
     { label: 'Platform', value: 'Responsive web — mobile-first patients, desktop admin' },
@@ -37,7 +37,7 @@ export const meta = {
 
 /** Product facts shown as floating chips — each is enforced by the code. */
 export const heroStats = [
-  { value: '3 steps', label: 'from home screen to confirmed' },
+  { value: '2 steps', label: 'from home screen to confirmed' },
   { value: '0 sign-ups', label: 'patients never create an account' },
 ];
 
@@ -158,11 +158,11 @@ export const architecture = {
     { label: 'Home', kind: 'support', children: ['Hero & call', 'Services', 'How it works', 'Testimonials'] },
     { label: 'About', kind: 'support', children: ['Clinic story', 'Values', 'Stats'] },
     { label: 'Physios', kind: 'support', children: ['Physio cards', '→ Book a session'] },
-    { label: 'Book', kind: 'primary', children: ['1 · Date & physio', '2 · Time slot', '3 · Your details', 'Confirmed'] },
+    { label: 'Book', kind: 'primary', children: ['1 · Date, physio & slot', '2 · Your details', 'Confirmed'] },
     { label: 'Contact', kind: 'support', children: ['Call', 'Email', 'Visit', 'Message form'] },
     { label: 'Admin', kind: 'staff', children: ['Google sign-in', 'Bookings', 'Physios', 'Slots'] },
   ] as { label: string; kind: 'primary' | 'support' | 'staff'; children: string[] }[],
-  insight: 'Because every branch ends in the same three-step flow, a patient learns the booking pattern once and meets it identically from any entry point.',
+  insight: 'Because every branch ends in the same two-step flow, a patient learns the booking pattern once and meets it identically from any entry point.',
 };
 
 export const storyboards = [
@@ -203,7 +203,7 @@ export const findings = [
   },
   {
     finding: 'The stepper showed bare numbers (1–2–3); on the time-slot step there was no cue that personal details were next, or how far away confirmation was.',
-    response: 'Labelled every step — "Date & Physio", "Time Slot", "Your Details" — with check marks on completed steps and a summary strip on step three.',
+    response: 'Labelled every step — "Appointment" (date, physio & slot), "Your Details" — with check marks on completed steps and a summary strip on step two.',
   },
   {
     finding: 'The slot step rendered empty when the physio roster was empty, and once a date had one stored booking every other time disappeared from the grid.',

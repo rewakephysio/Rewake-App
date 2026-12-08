@@ -73,9 +73,8 @@ export const testimonials: Testimonial[] = [
 ];
 
 export const bookingSteps = [
-  { num: 1, title: 'Pick a date & physio', desc: 'Choose a day that suits you and your preferred therapist — or let us assign one.' },
-  { num: 2, title: 'Choose a time slot', desc: 'See real-time availability and grab a slot that fits your schedule.' },
-  { num: 3, title: 'Confirm your details', desc: 'Just your name and phone number — no account or registration needed.' },
+  { num: 1, title: 'Pick a date, physio & time', desc: 'Choose a day that suits you, your preferred therapist, and a time slot — all in one screen.' },
+  { num: 2, title: 'Confirm your details', desc: 'Just your name and phone number — no account or registration needed.' },
 ];
 
 /** Booking engine defaults — shared by the booking page and the case study. */
