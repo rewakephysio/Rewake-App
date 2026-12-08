@@ -779,6 +779,13 @@ export default function AdminDashboard({ user }: AdminDashboardProps) {
                           </td>
                           <td className="px-6 py-4 text-right">
                             <div className="flex items-center justify-end space-x-2 transition-opacity">
+                              <a
+                                href={`tel:${booking.patient_phone}`}
+                                className="p-2 text-primary-700 hover:bg-primary-50 rounded-xl transition-colors"
+                                title={`Call ${booking.patient_name}`}
+                              >
+                                <Phone className="h-5 w-5" />
+                              </a>
                               <button
                                 onClick={() => {
                                   setEditingBooking(booking);
