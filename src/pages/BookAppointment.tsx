@@ -4,7 +4,7 @@ import { db, auth } from '../firebase';
 import { Physio, Slot } from '../types';
 import { getBookableDays, generateSlots } from '../lib/slotUtils';
 import { format, parseISO } from 'date-fns';
-import { CheckCircle2, Calendar, User, Phone, ClipboardList, Clock, ArrowRight, ArrowLeft, Loader2, Users, Check, Printer, Hourglass } from 'lucide-react';
+import { CheckCircle2, Calendar, User, Phone, ClipboardList, Clock, ArrowRight, ArrowLeft, Loader2, Users, Check, Printer, Hourglass, ChevronDown } from 'lucide-react';
 import { cn, initials } from '../lib/utils';
 import { toast } from 'sonner';
 import { Button, SectionHeader, TextField, TextArea } from '../components/ui';
@@ -79,6 +79,7 @@ export default function BookAppointment() {
   const [loading, setLoading] = useState(false);
   const [bookingSuccess, setBookingSuccess] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
+  const [openPanel, setOpenPanel] = useState<'date' | 'physio' | 'slot'>('date');
 
   const [formData, setFormData] = useState({
     patient_name: '',
@@ -338,174 +339,224 @@ export default function BookAppointment() {
         })}
       </div>
 
-      {/* On phones, step 1 shows two separate cards; otherwise everything sits inside one card */}
-      <div className={cn(step !== 1 ? 'bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 overflow-hidden' : 'sm:bg-white sm:rounded-4xl sm:shadow-xl sm:shadow-ink-100/60 sm:border sm:border-ink-100 sm:overflow-hidden')}>
-        {/* Step 1: Date, Physio & Time Slot */}
+      <div className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 overflow-hidden">
+        {/* Step 1: Date, Physio & Time Slot — accordion */}
         {step === 1 && (
-          <div className="sm:p-8 md:p-12">
-            <h3 className="hidden sm:flex text-xl md:text-2xl font-extrabold text-ink-900 mb-8 items-center">
-              <Calendar className="mr-3 h-6 w-6 text-primary-700" />
-              When would you like to come in?
-            </h3>
-
-            <div className="grid grid-cols-1 gap-4 sm:gap-16">
-              <section aria-labelledby="choose-date-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
-                <h2 id="choose-date-title" className="text-base font-extrabold text-ink-900 mb-4 flex items-center sm:block sm:text-sm sm:font-bold sm:text-ink-700">
-                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
-                    <Calendar className="h-5 w-5" />
-                  </span>
-                  Choose a date
-                </h2>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                  {bookableDays.map((day) => {
-                    const dateStr = format(day, 'yyyy-MM-dd');
-                    const isToday = dateStr === format(new Date(), 'yyyy-MM-dd');
-                    const noPhysio = physiosLoaded && physiosOn(format(day, 'EEEE')).length === 0;
-                    return (
-                      <button
-                        key={dateStr}
-                        onClick={() => { setSelectedDate(dateStr); setSelectedSlot(null); }}
-                        className={cn(
-                          'py-3 px-1 rounded-xl border-2 text-center transition-all',
-                          selectedDate === dateStr
-                            ? noPhysio
-                              ? 'bg-ink-100 border-ink-400 text-ink-500'
-                              : 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
-                            : noPhysio
-                              ? 'border-ink-50 bg-ink-50 text-ink-400 hover:border-ink-200'
-                              : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
-                        )}
-                        aria-label={`${format(day, 'EEEE, d MMMM')}${noPhysio ? ' – no physio available' : ''}`}
-                      >
-                        <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">{format(day, 'EEE')}</p>
-                        <p className="text-lg font-extrabold leading-tight">{format(day, 'd')}</p>
-                        <p className="text-[10px] font-semibold opacity-70">{noPhysio ? 'No physio' : isToday ? 'Today' : format(day, 'MMM')}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
-
-              <section aria-labelledby="choose-physio-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
-                <div className="mb-4 flex items-center">
-                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
-                    <Users className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h2 id="choose-physio-title" className="text-base font-extrabold text-ink-900 leading-tight sm:text-sm sm:font-bold sm:text-ink-700">Choose a physio</h2>
-                    <p className="text-xs text-ink-500 sm:hidden">Available on {format(parseISO(selectedDate), 'EEE, d MMM')}</p>
-                  </div>
-                </div>
-                <div className="space-y-2.5">
-                  {dayUnavailable && (
-                    <p role="status" className="text-sm text-ink-600 bg-warning-50 border border-warning-700/15 rounded-xl px-4 py-3">
-                      No physio is available on {selectedWeekday}s. Please choose another date.
+          <>
+            {/* Panel 1: Date */}
+            <div className="border-b border-ink-100">
+              <button
+                type="button"
+                onClick={() => setOpenPanel('date')}
+                className="w-full flex items-center gap-4 px-5 py-4 sm:px-8 sm:py-5 text-left hover:bg-ink-50/50 transition-colors"
+                aria-expanded={openPanel === 'date'}
+              >
+                <span className={cn(
+                  'h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-colors',
+                  openPanel === 'date' ? 'bg-primary-700 text-white' : 'bg-primary-50 text-primary-700'
+                )}>
+                  <Calendar className="h-5 w-5" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-ink-900">Choose a date</p>
+                  {openPanel !== 'date' && (
+                    <p className="text-xs text-primary-700 font-semibold mt-0.5">
+                      {format(parseISO(selectedDate), 'EEEE, d MMMM')}
                     </p>
                   )}
-                  {!dayUnavailable && (
-                    <button
-                      onClick={() => setSelectedPhysio('any')}
-                      className={cn(
-                        'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
-                        selectedPhysio === 'any'
-                          ? 'bg-primary-50 border-primary-600 text-primary-900'
-                          : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
-                      )}
-                    >
-                      <span className="h-10 w-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mr-3 shrink-0">
-                        <Users className="h-5 w-5" />
-                      </span>
-                      <div>
-                        <p className="font-bold">Any available physio</p>
-                        <p className="text-xs opacity-70">We'll match you with the best fit</p>
-                      </div>
-                      {selectedPhysio === 'any' && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
-                    </button>
-                  )}
-                  {availablePhysios.map((p) => (
-                    <button
-                      key={p.id}
-                      onClick={() => setSelectedPhysio(p.id)}
-                      className={cn(
-                        'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
-                        selectedPhysio === p.id
-                          ? 'bg-primary-50 border-primary-600 text-primary-900'
-                          : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
-                      )}
-                    >
-                      <span className="h-10 w-10 rounded-full bg-ink-800 text-white flex items-center justify-center mr-3 text-sm font-bold shrink-0">
-                        {initials(p.name)}
-                      </span>
-                      <div>
-                        <p className="font-bold">{p.name}</p>
-                        <p className="text-xs opacity-70">{p.specialization}</p>
-                      </div>
-                      {selectedPhysio === p.id && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
-                    </button>
-                  ))}
                 </div>
-              </section>
-
-              {/* Time Slot selection — inline in step 1 */}
-              <section aria-labelledby="choose-slot-title" className="bg-white rounded-3xl sm:rounded-4xl shadow-xl shadow-ink-100/60 border border-ink-100 p-4 sm:bg-transparent sm:shadow-none sm:border-0 sm:rounded-none sm:p-0">
-                <div className="mb-4 flex items-center">
-                  <span className="sm:hidden h-9 w-9 rounded-xl bg-primary-50 text-primary-700 flex items-center justify-center mr-3 shrink-0">
-                    <Clock className="h-5 w-5" />
-                  </span>
-                  <div>
-                    <h2 id="choose-slot-title" className="text-base font-extrabold text-ink-900 leading-tight sm:text-sm sm:font-bold sm:text-ink-700">Choose a time slot</h2>
-                    <p className="text-xs text-ink-500 sm:hidden">Showing availability for {format(parseISO(selectedDate), 'EEE, d MMM')}</p>
-                  </div>
-                </div>
-
-                {loading ? (
-                  <div className="flex items-center justify-center py-12">
-                    <Loader2 className="h-8 w-8 text-primary-600 animate-spin" />
-                  </div>
-                ) : slots.length === 0 ? (
-                  <div className="text-center py-8 bg-paper rounded-2xl border border-ink-100">
-                    <Calendar className="h-8 w-8 text-ink-300 mx-auto mb-3" />
-                    <p className="font-bold text-ink-700 mb-1">No slots left for this date</p>
-                    <p className="text-sm text-ink-400">Please pick another day above, or call us at {clinic.phoneDisplay}.</p>
-                  </div>
-                ) : (
+                <ChevronDown className={cn('h-5 w-5 text-ink-400 transition-transform shrink-0', openPanel === 'date' && 'rotate-180')} />
+              </button>
+              {openPanel === 'date' && (
+                <div className="px-5 pb-5 sm:px-8 sm:pb-7">
                   <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
-                    {slots.map((slot, idx) => {
-                      const unavailable = slot.available_capacity === 0 || slot.is_blocked;
-                      const selected = selectedSlot?.start_time === slot.start_time;
+                    {bookableDays.map((day) => {
+                      const dateStr = format(day, 'yyyy-MM-dd');
+                      const isToday = dateStr === format(new Date(), 'yyyy-MM-dd');
+                      const noPhysio = physiosLoaded && physiosOn(format(day, 'EEEE')).length === 0;
                       return (
                         <button
-                          key={idx}
-                          disabled={unavailable}
-                          onClick={() => setSelectedSlot(slot)}
+                          key={dateStr}
+                          onClick={() => {
+                            setSelectedDate(dateStr);
+                            setSelectedSlot(null);
+                            setOpenPanel('physio');
+                          }}
                           className={cn(
                             'py-3 px-1 rounded-xl border-2 text-center transition-all',
-                            selected
-                              ? 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
-                              : unavailable
-                                ? 'bg-ink-50 border-ink-50 text-ink-300 cursor-not-allowed'
-                                : 'border-ink-100 bg-white text-ink-700 hover:border-primary-400'
+                            selectedDate === dateStr
+                              ? noPhysio
+                                ? 'bg-ink-100 border-ink-400 text-ink-500'
+                                : 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
+                              : noPhysio
+                                ? 'border-ink-50 bg-ink-50 text-ink-400 hover:border-ink-200'
+                                : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
                           )}
+                          aria-label={`${format(day, 'EEEE, d MMMM')}${noPhysio ? ' – no physio available' : ''}`}
                         >
-                          <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">
-                            {unavailable ? 'Full' : `${slot.available_capacity} left`}
-                          </p>
-                          <p className="text-base font-extrabold leading-tight">{slot.start_time}</p>
-                          <p className="text-[10px] font-semibold opacity-70">{slot.end_time}</p>
+                          <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">{format(day, 'EEE')}</p>
+                          <p className="text-lg font-extrabold leading-tight">{format(day, 'd')}</p>
+                          <p className="text-[10px] font-semibold opacity-70">{noPhysio ? 'No physio' : isToday ? 'Today' : format(day, 'MMM')}</p>
                         </button>
                       );
                     })}
                   </div>
-                )}
-              </section>
+                </div>
+              )}
             </div>
 
-            <div className="mt-4 sm:mt-10 flex justify-end">
+            {/* Panel 2: Physio */}
+            <div className="border-b border-ink-100">
+              <button
+                type="button"
+                onClick={() => !dayUnavailable && physiosLoaded && setOpenPanel('physio')}
+                disabled={!physiosLoaded || dayUnavailable}
+                className="w-full flex items-center gap-4 px-5 py-4 sm:px-8 sm:py-5 text-left hover:bg-ink-50/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-expanded={openPanel === 'physio'}
+              >
+                <span className={cn(
+                  'h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-colors',
+                  openPanel === 'physio' ? 'bg-primary-700 text-white' : 'bg-primary-50 text-primary-700'
+                )}>
+                  <Users className="h-5 w-5" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-ink-900">Choose a physio</p>
+                  {openPanel !== 'physio' && (
+                    <p className="text-xs text-primary-700 font-semibold mt-0.5">{selectedPhysioName}</p>
+                  )}
+                </div>
+                <ChevronDown className={cn('h-5 w-5 text-ink-400 transition-transform shrink-0', openPanel === 'physio' && 'rotate-180')} />
+              </button>
+              {openPanel === 'physio' && (
+                <div className="px-5 pb-5 sm:px-8 sm:pb-7 space-y-2.5">
+                  {dayUnavailable ? (
+                    <p role="status" className="text-sm text-ink-600 bg-warning-50 border border-warning-700/15 rounded-xl px-4 py-3">
+                      No physio is available on {selectedWeekday}s. Please choose another date.
+                    </p>
+                  ) : (
+                    <>
+                      <button
+                        onClick={() => { setSelectedPhysio('any'); setOpenPanel('slot'); }}
+                        className={cn(
+                          'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
+                          selectedPhysio === 'any'
+                            ? 'bg-primary-50 border-primary-600 text-primary-900'
+                            : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
+                        )}
+                      >
+                        <span className="h-10 w-10 rounded-full bg-primary-100 text-primary-700 flex items-center justify-center mr-3 shrink-0">
+                          <Users className="h-5 w-5" />
+                        </span>
+                        <div>
+                          <p className="font-bold">Any available physio</p>
+                          <p className="text-xs opacity-70">We'll match you with the best fit</p>
+                        </div>
+                        {selectedPhysio === 'any' && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
+                      </button>
+                      {availablePhysios.map((p) => (
+                        <button
+                          key={p.id}
+                          onClick={() => { setSelectedPhysio(p.id); setOpenPanel('slot'); }}
+                          className={cn(
+                            'w-full p-4 rounded-xl border-2 text-left flex items-center transition-all',
+                            selectedPhysio === p.id
+                              ? 'bg-primary-50 border-primary-600 text-primary-900'
+                              : 'border-ink-100 bg-white text-ink-600 hover:border-primary-300'
+                          )}
+                        >
+                          <span className="h-10 w-10 rounded-full bg-ink-800 text-white flex items-center justify-center mr-3 text-sm font-bold shrink-0">
+                            {initials(p.name)}
+                          </span>
+                          <div>
+                            <p className="font-bold">{p.name}</p>
+                            <p className="text-xs opacity-70">{p.specialization}</p>
+                          </div>
+                          {selectedPhysio === p.id && <Check className="h-5 w-5 text-primary-700 ml-auto" />}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Panel 3: Time Slot */}
+            <div>
+              <button
+                type="button"
+                onClick={() => !dayUnavailable && physiosLoaded && setOpenPanel('slot')}
+                disabled={!physiosLoaded || dayUnavailable}
+                className="w-full flex items-center gap-4 px-5 py-4 sm:px-8 sm:py-5 text-left hover:bg-ink-50/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-expanded={openPanel === 'slot'}
+              >
+                <span className={cn(
+                  'h-9 w-9 rounded-xl flex items-center justify-center shrink-0 transition-colors',
+                  openPanel === 'slot' ? 'bg-primary-700 text-white' : 'bg-primary-50 text-primary-700'
+                )}>
+                  <Clock className="h-5 w-5" />
+                </span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-bold text-ink-900">Choose a time slot</p>
+                  {openPanel !== 'slot' && selectedSlot && (
+                    <p className="text-xs text-primary-700 font-semibold mt-0.5">
+                      {selectedSlot.start_time} – {selectedSlot.end_time}
+                    </p>
+                  )}
+                </div>
+                <ChevronDown className={cn('h-5 w-5 text-ink-400 transition-transform shrink-0', openPanel === 'slot' && 'rotate-180')} />
+              </button>
+              {openPanel === 'slot' && (
+                <div className="px-5 pb-5 sm:px-8 sm:pb-7">
+                  {loading ? (
+                    <div className="flex items-center justify-center py-12">
+                      <Loader2 className="h-8 w-8 text-primary-600 animate-spin" />
+                    </div>
+                  ) : slots.length === 0 ? (
+                    <div className="text-center py-8 bg-paper rounded-2xl border border-ink-100">
+                      <Calendar className="h-8 w-8 text-ink-300 mx-auto mb-3" />
+                      <p className="font-bold text-ink-700 mb-1">No slots left for this date</p>
+                      <p className="text-sm text-ink-400">Please pick another day, or call us at {clinic.phoneDisplay}.</p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+                      {slots.map((slot, idx) => {
+                        const unavailable = slot.available_capacity === 0 || slot.is_blocked;
+                        const selected = selectedSlot?.start_time === slot.start_time;
+                        return (
+                          <button
+                            key={idx}
+                            disabled={unavailable}
+                            onClick={() => setSelectedSlot(slot)}
+                            className={cn(
+                              'py-3 px-1 rounded-xl border-2 text-center transition-all',
+                              selected
+                                ? 'bg-primary-700 border-primary-700 text-white shadow-md shadow-primary-200'
+                                : unavailable
+                                  ? 'bg-ink-50 border-ink-50 text-ink-300 cursor-not-allowed'
+                                  : 'border-ink-100 bg-white text-ink-700 hover:border-primary-400'
+                            )}
+                          >
+                            <p className="text-[10px] font-bold uppercase tracking-wide opacity-80">
+                              {unavailable ? 'Full' : `${slot.available_capacity} left`}
+                            </p>
+                            <p className="text-base font-extrabold leading-tight">{slot.start_time}</p>
+                            <p className="text-[10px] font-semibold opacity-70">{slot.end_time}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-4 sm:px-8 sm:py-6 border-t border-ink-100 flex justify-end">
               <Button size="lg" iconRight={ArrowRight} disabled={!physiosLoaded || dayUnavailable || !selectedSlot} onClick={() => setStep(2)}>
                 Your Details
               </Button>
             </div>
-          </div>
+          </>
         )}
 
         {/* Step 2: Patient Details */}
